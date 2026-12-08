@@ -106,12 +106,21 @@ function parse(rows){let h=-1,C={};
  rows.slice(h+1).forEach(r=>{const g=j=>j==null?"":String(r[j]||"").trim(),name=g(C.name),max=g(C.max),def=g(C.def);let code="";
   for(let j=0;j<C.name;j++){const x=String(r[j]||"").trim();if(isChargeCode(x)){code=x;break}}
   if(/^maximum (sentence|punishment)$/i.test(max)||/^definition$/i.test(def)){if(name.toLowerCase()!=="charge")sub=[code,name].filter(Boolean).join(" ");return}
-  if(!max&&!def&&!code){if(name){band=name;sub="";last={name:"",def:"",agg:"",plea:""}}return}
-  // Google Visualization returns blank values for cells merged vertically. Carry the
-  // offense metadata forward across its code/schedule rows instead of losing them.
-  if(name)last.name=name;if(def)last.def=def;if(g(C.agg))last.agg=g(C.agg);if(g(C.plea))last.plea=g(C.plea);
+  if(!max&&!def&&!code){
+   // Only short, title-like rows may establish a section. Explanatory notices
+   // (for example, the relocated-drug-charges message) must never become a
+   // persistent section heading for every row beneath them.
+   if(name){const titleLike=name.length<=64&&!/[.!?]/.test(name)&&!/moved to|calculator is highly recommended|schedules of drugs/i.test(name);
+    if(titleLike){band=name;sub="";last={name:"",def:"",agg:"",plea:""}}}
+   return
+  }
+  // A populated charge-name cell starts a new offense and therefore resets
+  // optional fields. Blank cells below it are Google Sheets merged-cell
+  // continuations, where carrying the previous offense's values is correct.
+  if(name){last={name,def,agg:g(C.agg),plea:g(C.plea)}}
+  else {if(def)last.def=def;if(g(C.agg))last.agg=g(C.agg);if(g(C.plea))last.plea=g(C.plea)}
   if(!code&&!name){if(list.length&&max)list[list.length-1].max+=(list[list.length-1].max?" / ":"")+max;return}
-  const actualName=name||last.name||code,actualDef=def||last.def,actualAgg=g(C.agg)||last.agg,actualPlea=g(C.plea)||last.plea;
+  const actualName=name||last.name||code,actualDef=def||last.def,actualAgg=name?g(C.agg):g(C.agg)||last.agg,actualPlea=name?g(C.plea):g(C.plea)||last.plea;
   const sec=band+(sub?" › "+sub:"");
   if(!code)return; // Ignore sheet notes, headings and explanatory paragraphs without a charge identifier.
   list.push({code,name:actualName,max,def:actualDef,agg:actualAgg,plea:actualPlea,sec,addon:/add[ -]?on/i.test(band+" "+sub)});
