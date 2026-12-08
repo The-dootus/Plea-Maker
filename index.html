@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plea Creator</title>
+<style>
+:root{--bg:#f2f4f7;--panel:#fff;--ink:#17202b;--mute:#5c6978;--line:#d3dae3;--accent:#1d4f91;--bad:#a3281f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10151c;--panel:#18202a;--ink:#e5ecf4;--mute:#95a3b4;--line:#2b3744;--accent:#7ab0f2;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}h1{font:600 22px Georgia,serif;margin:0}h2{font:600 16px Georgia,serif;margin:0 0 8px}
+h3{font:600 12px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:16px 0 4px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px}.sticky{position:sticky;top:12px}
+input,textarea,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);max-width:100%}
+textarea{width:100%;resize:vertical}label{display:block;font-size:13px;color:var(--mute);margin-bottom:8px}label input{display:block;width:100%}
+button{font:inherit;cursor:pointer}button.b{background:var(--accent);color:var(--bg);border:0;border-radius:4px;padding:6px 12px;font-weight:600}
+button.l{background:none;border:1px solid var(--line);border-radius:4px;color:var(--accent);padding:3px 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{background:none;border:1px solid var(--line);border-radius:14px;padding:3px 12px;color:var(--ink)}.chips button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.row{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.row .m{grid-column:2;color:var(--mute);font-size:13px}
+.code{font-weight:700;color:var(--accent)}details{grid-column:2;font-size:13px;color:var(--mute)}details p{margin:4px 0}
+.line{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.note{color:var(--mute);font-size:13px}.err,.warn{color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.hide{display:none!important}.lw{border-bottom:1px solid var(--line);margin-bottom:8px;padding-bottom:6px}.line{align-items:center}
+</style></head><body><main>
+<header><h1>Plea Creator</h1><span><span class="note" id="st" role="status">Loading the penal code…</span> <button class="l" id="rl">Reload</button></span></header>
+<div class="err" id="err" role="alert"></div>
+<div class="grid">
+<section class="panel"><h2>Charges</h2>
+<input id="q" type="search" placeholder="Search by code, name or wording" aria-label="Search charges" style="width:100%">
+<div class="chips" id="tabs"></div><div id="list"></div></section>
+<section class="panel sticky"><h2>Plea deal</h2>
+<label>Who is it for? (optional)<input id="who" placeholder="Suspect name"></label>
+<div id="lines"></div><button class="l" id="blank">+ Add a line by hand</button>
+<p><strong id="tot"></strong></p><div class="warn" id="wn" role="alert"></div>
+<label>Plea text<textarea id="pl" rows="4" readonly></textarea></label><button class="b" id="c1">Copy plea</button> <span class="note" id="n1"></span>
+<label style="margin-top:12px">Chat line (editable)<textarea id="me" rows="4"></textarea></label><button class="b" id="c2">Copy chat line</button> <span class="note" id="n2"></span>
+<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Use “Raise” to go up to the full sentence, and the aggravating buttons to apply the sheet’s increase. Sheet minutes show as years. Edit any line before you copy.</p>
+</section></div></main>
+<script>
+const SHEET_ID="1422VD5qQu4PRSfoOnJmfItYBbWPryMiHUweFv6DAGKI";
+const TABS=["State Penal Code","City Penal Code","WEAPON RELATED OFFENSES","DRUG RELATED OFFENSES"];   // tabs to read; add or remove names here
+const $=s=>document.querySelector(s);let ALL=[],tab="All",lines=[];
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+// Reads a tab the way Google's own embeds do (a script tag), which works from any website.
+let GV=0;
+function gv(t){return new Promise((ok,no)=>{const cb="__gv"+(++GV),s=document.createElement("script");let done=false,tm;
+ const end=f=>{if(done)return;done=true;clearTimeout(tm);delete window[cb];s.remove();f()};
+ tm=setTimeout(()=>end(()=>no(Error("no response; the sheet may not allow outside access"))),12000);
+ window[cb]=d=>end(()=>{if(!d||d.status!=="ok"){const e=((d||{}).errors||[])[0]||{};no(Error((e.reason||"error")+(e.detailed_message?": "+e.detailed_message:"")))}
+  else ok((d.table.rows||[]).map(r=>(r.c||[]).map(c=>c==null?"":String(c.f!=null?c.f:(c.v!=null?c.v:"")))))});
+ s.onerror=()=>end(()=>no(Error("could not reach Google")));
+ s.src="https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/gviz/tq?headers=0&tqx=responseHandler:"+cb+"&sheet="+encodeURIComponent(t);document.head.append(s)})}
+const MIN=/(\d+(?:\.\d+)?)\s*\+?\s*minutes?/i,PU=/(\d+(?:\.\d+)?)\s*penalty units?(?:\s*\(tier (\d)\))?/i,AGGM=/\(\s*(\d+(?:\.\d+)?)\s*minutes?,?\s*aggravated\s*\)/i;
+function optOf(s){s=String(s||"").trim();if(!s||/^n\/a$/i.test(s))return null;const m=MIN.exec(s);
+ if(m){const a=AGGM.exec(s);return{k:"j",n:+m[1],a:a?+a[1]:null}}const p=PU.exec(s);return p?{k:"f",n:+p[1],t:p[2]||"",a:null}:null}
+const circs=s=>/^\s*(n\/a)?\s*$/i.test(s||"")?[]:s.split(/\n|(?=\((?:[ivx]+)\)\s)/).map(x=>x.trim()).filter(Boolean);
+function ruleOf(rows){const t=rows.map(r=>r.join(" ")).join("\n"),g=re=>{const m=re.exec(t);return m?+m[1]:null};   // the sheet's own aggravation rule
+ return{min:g(/increased by (\d+)\s*minutes?/i),t1:g(/tier 1[^\n]*?increased by (\d+)/i),t2:g(/tier 2[^\n]*?increased by (\d+)/i)}}
+// Finds the header row by its labels, so each tab's layout can differ a little.
+function parse(rows){let h=-1,C={};
+ rows.some((r,i)=>{const m={};r.forEach((x,j)=>{const k=x.trim().toLowerCase();if(k==="charge")m.name=j;else if(k.startsWith("maximum punishment")||k==="maximum sentence")m.max=j;else if(k==="definition")m.def=j;else if(k.startsWith("aggravating"))m.agg=j;else if(k.startsWith("authorized plea"))m.plea=j});
+  if(m.name!=null&&m.max!=null){h=i;C=m;return true}return false});
+ if(h<0)throw Error("no header row found");
+ const list=[];let sec="";
+ rows.slice(h+1).forEach(r=>{const g=j=>j==null?"":String(r[j]||"").trim(),name=g(C.name),max=g(C.max),def=g(C.def);let code="";
+  for(let j=0;j<C.name;j++){const x=String(r[j]||"").trim();if(x&&!/^(true|false|summary)$/i.test(x)){code=x;break}}
+  if(!max&&!def){if(name)sec=name;return}                                      // heading row
+  if(!code&&!name){if(list.length)list[list.length-1].max+=" / "+max;return}    // second punishment line for the previous charge
+  list.push({code,name:name||code,max,def,agg:g(C.agg),plea:g(C.plea),sec})});
+ list.forEach(c=>{c.pleaO=optOf(c.plea);c.maxO=optOf(c.max);c.circ=circs(c.agg)});
+ return{list,rule:ruleOf(rows)}}
+const show=o=>o.k==="j"?o.n+(o.n===1?" year":" years"):o.n+" Penalty Units"+(o.t?" (tier "+o.t+")":"");
+// A line's sentence: the plea deal (or full sentence if none), raised to the full sentence if asked, then aggravated if any circumstance is ticked.
+function calc(l){const c=l.c;if(!c)return l.term;const b=l.raised?c.maxO:(c.pleaO||c.maxO);if(!b)return l.term;let n=b.n;
+ if(l.aggs.size)n=b.a!=null?b.a:b.n+(b.k==="j"?c.rule.min:(b.t==="2"?c.rule.t2:c.rule.t1));return show({...b,n})}
+function apply(l){l.term=calc(l);const on=l.aggs.size>0,has=/^agg\.?\s/i.test(l.name);
+ if(on&&!has){l.name="Agg. "+l.name;l.added=true}else if(!on&&has&&l.added){l.name=l.name.replace(/^agg\.?\s*/i,"");l.added=false}}
+function addCharge(c){const l={code:c.code,name:c.name,term:"",def:c.def,c,raised:false,aggs:new Set(),added:false};l.term=calc(l);lines.push(l);renderLines()}
+const clean=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null));
+async function load(){$("#st").textContent="Loading the penal code…";$("#err").textContent="";
+ const res=await Promise.allSettled(TABS.map(async t=>({t,...parse(await gv(t))})));
+ const ok=res.filter(r=>r.status==="fulfilled").map(r=>r.value),bad=[];res.forEach((r,i)=>{if(r.status!=="fulfilled")bad.push(TABS[i]+": "+r.reason.message)});
+ const any=ok.map(o=>clean(o.rule)).find(r=>Object.keys(r).length)||{};ALL=[];
+ ok.forEach(o=>o.list.forEach(c=>ALL.push({...c,tab:o.t,rule:{min:10,t1:100,t2:50,...any,...clean(o.rule)}})));
+ $("#st").textContent=ALL.length+" charges loaded";if(bad.length)$("#err").textContent="Could not read: "+bad.join(" · ");
+ if(!ALL.length)$("#err").textContent="Could not read the penal code sheet ("+bad.join(" · ")+"). Try Reload, and make sure you are signed in to a Google account that can open the sheet.";
+ renderTabs();renderList()}
+function renderTabs(){const t=$("#tabs");t.replaceChildren();["All",...TABS.filter(n=>ALL.some(c=>c.tab===n))].forEach(n=>{const b=el("button",n);b.className=n===tab?"on":"";b.onclick=()=>{tab=n;renderTabs();renderList()};t.append(b)})}
+function renderList(){const q=$("#q").value.trim().toLowerCase(),box=$("#list");box.replaceChildren();let last="";
+ const hit=ALL.filter(c=>(tab==="All"||c.tab===tab)&&(!q||(c.code+" "+c.name+" "+c.def).toLowerCase().includes(q)));
+ if(!hit.length)box.append(el("p",ALL.length?"No charges match.":"","note"));
+ hit.forEach(c=>{const hd=(tab==="All"?c.tab+" · ":"")+c.sec;if(hd!==last){box.append(el("h3",hd));last=hd}
+  const r=el("div",null,"row"),b=el("button","Add","b");b.setAttribute("aria-label","Add "+c.code+" "+c.name);b.onclick=()=>addCharge(c);
+  const t=el("div");t.append(el("span",c.code,"code")," ",el("strong",c.name));r.append(b,t);
+  r.append(el("div","Max: "+(c.max||"—")+" · Plea deal: "+(!c.plea||/n\/a/i.test(c.plea)?"none listed":c.plea),"m"));
+  if(c.def||c.circ.length){const d=el("details");d.append(el("summary","Wording"));if(c.def)d.append(el("p",c.def));if(c.circ.length)d.append(el("p","Aggravating: "+c.circ.join(" ")));r.append(d)}
+  box.append(r)})}
+function renderLines(){const box=$("#lines");box.replaceChildren();
+ lines.forEach((l,i)=>{const w=el("div",null,"lw"),d=el("div",null,"line"),mk=(k,size,lb)=>{const x=el("input");x.value=l[k];x.size=size;x.setAttribute("aria-label",lb);x.oninput=()=>{l[k]=x.value;updateOut()};return x};
+  const rm=el("button","✕","l");rm.setAttribute("aria-label","Remove line");rm.onclick=()=>{lines.splice(i,1);renderLines()};d.append(mk("code",7,"Code"),mk("name",24,"Charge"),mk("term",12,"Sentence"),rm);w.append(d);
+  const c=l.c;if(c){const bar=el("div",null,"line"),po=c.pleaO,mo=c.maxO;
+   if(po&&mo&&(po.k!==mo.k||po.n!==mo.n)){const b=el("button",l.raised?"Back to plea deal ("+show(po)+")":"Raise to "+(po.k==="f"&&mo.k==="j"?"jail":"full sentence")+" ("+show(mo)+")","l");b.onclick=()=>{l.raised=!l.raised;apply(l);renderLines()};bar.append(b)}
+   if(c.circ.length){bar.append(el("span","Aggravating:","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
+    b.onclick=()=>{l.aggs.has(k)?l.aggs.delete(k):l.aggs.add(k);apply(l);renderLines()};bar.append(b)})}
+   if(bar.children.length)w.append(bar)}
+  box.append(w)});
+ updateOut()}
+const yrs=s=>{const m=/(\d+(?:\.\d+)?)\s*years?/i.exec(s||"");return m?+m[1]:0};
+function updateOut(){const total=+lines.reduce((a,l)=>a+yrs(l.term),0).toFixed(2),W=[];
+ const body=lines.map(l=>[l.code,l.name,l.term].map(x=>x.trim()).filter(Boolean).join(" ")).join(" | ");
+ const plea=lines.length?body+" | total "+total+(total===1?" year":" years"):"",who=$("#who").value.trim();
+ lines.forEach(a=>{if(/stack/i.test(a.def||""))lines.forEach(b=>{if(b!==a&&b.code&&a.def.toLowerCase().includes(b.code.toLowerCase()))W.push(a.code+" may not stack with "+b.code+" (see the wording on the sheet).")})});
+ $("#tot").textContent=lines.length?"Total: "+total+(total===1?" year":" years"):"Add charges from the list.";$("#wn").textContent=[...new Set(W)].join(" ");
+ $("#pl").value=plea;$("#me").value=lines.length?"/me hands "+(who||"them")+" a plea deal for "+plea:"";counts()}
+function counts(){const a=$("#pl").value.length,b=$("#me").value.length;$("#n1").textContent=a?a+" characters":"";$("#n2").textContent=b?b+" characters":""}
+async function copy(id,n){const t=$(id).value;if(!t)return;try{await navigator.clipboard.writeText(t)}catch(e){$(id).select();document.execCommand("copy")}$(n).textContent="Copied!";setTimeout(counts,1500)}
+$("#c1").onclick=()=>copy("#pl","#n1");$("#c2").onclick=()=>copy("#me","#n2");
+$("#me").oninput=counts;$("#who").oninput=updateOut;$("#q").oninput=renderList;$("#rl").onclick=load;
+$("#blank").onclick=()=>{lines.push({code:"",name:"",term:"",def:"",c:null,aggs:new Set()});renderLines()};
+renderLines();load();
+</script></body></html>
