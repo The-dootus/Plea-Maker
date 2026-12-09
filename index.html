@@ -204,7 +204,7 @@ const BAR_ID="15oSnFxZQ3-p7ANt0nXBjqWNHe-eUhEOqEp7kyIYDt7Y";   // first tab of t
 let BAR=[],bf="all";
 function parseBar(rows){let h=-1,C={};
  rows.some((r,i)=>{const m={};r.forEach((x,j)=>{const k=x.trim().toLowerCase();if(k==="name")m.name=j;else if(k==="bar id")m.id=j;else if(k==="ssn")m.ssn=j;else if(k.startsWith("valid"))m.valid=j;else if(k.startsWith("state"))m.state=j;else if(k.startsWith("date"))m.date=j;else if(k.startsWith("note"))m.note=j});
-  if(m.name!=null&&m.id!=null){h=i;C=m;return true}return false});
+  if(m.name!=null&&m.id!=null){if(m.ssn==null)m.ssn=m.id+1;h=i;C=m;return true}return false});
  if(h<0)throw Error("no header row found");
  const sc=C.state==null?null:C.state+1;   // the unlabeled column right after State holds RETIRED, DECEASED and similar. The Discord column is deliberately never read.
  const list=rows.slice(h+1).map(r=>{const g=j=>j==null?"":String(r[j]||"").trim();
