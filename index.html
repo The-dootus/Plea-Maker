@@ -37,7 +37,13 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 th{position:sticky;top:0;background:var(--face);box-shadow:var(--raised);text-align:left;padding:3px 8px;white-space:nowrap}
 td{padding:4px 8px;border-bottom:1px dotted #808080;vertical-align:top}td.nw{white-space:nowrap}
 .ok,.no{display:inline-block;padding:0 6px;color:#fff;font-weight:700;white-space:nowrap}.ok{background:var(--ok)}.no{background:var(--bad)}
-input[type=range]{accent-color:#000080;box-shadow:none;background:transparent;padding:0;width:160px;vertical-align:middle}
+/* Windows 95 trackbar: a sunken groove with a square, raised thumb */
+input[type=range]{-webkit-appearance:none;appearance:none;width:160px;height:21px;margin:0;padding:0;background:transparent;box-shadow:none;vertical-align:middle}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--face);box-shadow:var(--sunk);border:0;border-radius:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:11px;height:21px;margin-top:-8.5px;background:var(--face);box-shadow:var(--raised);border:0;border-radius:0;cursor:pointer}
+input[type=range]::-moz-range-track{height:4px;background:var(--face);box-shadow:var(--sunk);border:0;border-radius:0}
+input[type=range]::-moz-range-thumb{width:11px;height:21px;background:var(--face);box-shadow:var(--raised);border:0;border-radius:0;cursor:pointer}
+input[type=range]:focus-visible{outline:1px dotted #000;outline-offset:2px}
 :focus-visible{outline:2px dotted #000;outline-offset:1px}.hide{display:none!important}
 </style></head><body><main>
 <div class="win"><div class="tb"><span>PD Central</span><span>Plea Desk &amp; Bar Registry</span></div><div class="bd">
