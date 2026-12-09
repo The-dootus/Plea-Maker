@@ -37,6 +37,7 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 th{position:sticky;top:0;background:var(--face);box-shadow:var(--raised);text-align:left;padding:3px 8px;white-space:nowrap}
 td{padding:4px 8px;border-bottom:1px dotted #808080;vertical-align:top}td.nw{white-space:nowrap}
 .ok,.no{display:inline-block;padding:0 6px;color:#fff;font-weight:700;white-space:nowrap}.ok{background:var(--ok)}.no{background:var(--bad)}
+input[type=range]{accent-color:#000080;box-shadow:none;background:transparent;padding:0;width:160px;vertical-align:middle}
 :focus-visible{outline:2px dotted #000;outline-offset:1px}.hide{display:none!important}
 </style></head><body><main>
 <div class="win"><div class="tb"><span>PD Central</span><span>Plea Desk &amp; Bar Registry</span></div><div class="bd">
@@ -56,7 +57,7 @@ td{padding:4px 8px;border-bottom:1px dotted #808080;vertical-align:top}td.nw{whi
 <p><strong id="tot"></strong></p><div class="warn" id="wn" role="alert"></div>
 <label>Plea text<textarea id="pl" rows="4" readonly></textarea></label><button class="b" id="c1">Copy plea</button> <span class="note" id="n1"></span>
 <label style="margin-top:12px">Chat line (editable)<textarea id="me" rows="4"></textarea></label><button class="b" id="c2">Copy chat line</button> <span class="note" id="n2"></span>
-<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Use “Raise” to go up to the full sentence, and the aggravating buttons (each one ticked adds another increase). Sheet minutes show as years. Edit any line before you copy.</p>
+<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Drag a line’s slider to set the sentence anywhere from the plea deal up to the maximum, and use the aggravating buttons (each one ticked adds another increase). Sheet minutes show as years. Edit any line before you copy.</p>
 </div></section></div>
 <div class="status"><span id="st" role="status">Loading the penal code…</span><button class="l" id="rl">Reload</button></div>
 </div>
@@ -80,7 +81,10 @@ const $=s=>document.querySelector(s);let ALL=[],tab="All",lines=[];
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 // Accept real section identifiers (for example s11(1)(a) or 9-2I),
 // but never turn explanatory prose from the top of a sheet into a charge.
-const isChargeCode=s=>/^[A-Za-z]?\d[\w.-]*(?:\([A-Za-z0-9]+\))*$/i.test(String(s||"").trim());
+const isTitleCode=s=>/^\d+-[A-Za-z]$/.test(String(s||"").trim());   // "1-A", "3-C": a section title number (often hidden in black), ignored everywhere
+const isChargeCode=s=>!isTitleCode(s)&&/^[A-Za-z]?\d[\w.-]*(?:\([A-Za-z0-9]+\))*$/i.test(String(s||"").trim());
+// Felony: codes like 5-4F end in F (the red ones). Tabs with other code styles use the sheet's own "Felony Charges" heading.
+const isFelony=(code,band)=>/^\d+-\d+[A-Za-z]$/.test(code)?/F$/i.test(code):/felony/i.test(band)&&!/misdemeanor/i.test(band);
 // Reads a tab the way Google's own embeds do (a script tag), which works from any website.
 let GV=0;
 function gv(q,id){id=id||SHEET_ID;return new Promise((ok,no)=>{const cb="__gv"+(++GV),s=document.createElement("script");let done=false,tm;
@@ -102,38 +106,41 @@ function parse(rows){let h=-1,C={};
   if(m.max!=null&&m.name==null)m.name=m.max-1;
   if(m.name!=null&&m.max!=null){h=i;C=m;return true}return false});
  if(h<0)throw Error("no header row found");
- const list=[];let band="",sub="",last={name:"",def:"",agg:"",plea:""};
+ const cond=C.def!=null&&C.def>C.max+1?C.max+1:null,E0={name:"",def:"",agg:"",plea:"",max:""};   // some tabs have a column between Maximum and Definition (quantity or drug schedule)
+ const list=[];let band="",sub="",last={...E0};
  rows.slice(h+1).forEach(r=>{const g=j=>j==null?"":String(r[j]||"").trim(),name=g(C.name),max=g(C.max),def=g(C.def);let code="";
   for(let j=0;j<C.name;j++){const x=String(r[j]||"").trim();if(isChargeCode(x)){code=x;break}}
-  if(/^maximum (sentence|punishment)$/i.test(max)||/^definition$/i.test(def)){if(name.toLowerCase()!=="charge")sub=[code,name].filter(Boolean).join(" ");return}
+  if(/^maximum (sentence|punishment)$/i.test(max)||/^definition$/i.test(def)){if(name.toLowerCase()!=="charge"){sub=name;last={...E0}}return}   // grey title row such as "MURDER"
   if(!max&&!def&&!code){
    // Only short, title-like rows may establish a section. Explanatory notices
    // (for example, the relocated-drug-charges message) must never become a
    // persistent section heading for every row beneath them.
    if(name){const titleLike=name.length<=64&&!/[.!?]/.test(name)&&!/moved to|calculator is highly recommended|schedules of drugs/i.test(name);
-    if(titleLike){band=name;sub="";last={name:"",def:"",agg:"",plea:""}}}
+    if(titleLike){band=name;sub="";last={...E0}}}
    return
   }
   // A populated charge-name cell starts a new offense and therefore resets
   // optional fields. Blank cells below it are Google Sheets merged-cell
-  // continuations, where carrying the previous offense's values is correct.
-  if(name){last={name,def,agg:g(C.agg),plea:g(C.plea)}}
+  // continuations (name, maximum, plea, wording), where carrying the values down is correct.
+  if(name){last={name,def,agg:g(C.agg),plea:g(C.plea),max}}
   else {if(def)last.def=def;if(g(C.agg))last.agg=g(C.agg);if(g(C.plea))last.plea=g(C.plea)}
   if(!code&&!name){if(list.length&&max)list[list.length-1].max+=(list[list.length-1].max?" / ":"")+max;return}
-  const actualName=name||last.name||code,actualDef=def||last.def,actualAgg=name?g(C.agg):g(C.agg)||last.agg,actualPlea=name?g(C.plea):g(C.plea)||last.plea;
-  const sec=band+(sub?" › "+sub:"");
   if(!code)return; // Ignore sheet notes, headings and explanatory paragraphs without a charge identifier.
-  list.push({code,name:actualName,max,def:actualDef,agg:actualAgg,plea:actualPlea,sec,addon:/add[ -]?on/i.test(band+" "+sub)});
+  list.push({code,name:name||last.name||code,max:max||(name?"":last.max),def:def||last.def,agg:name?g(C.agg):g(C.agg)||last.agg,plea:name?g(C.plea):g(C.plea)||last.plea,
+   sec:sub||band,band,variant:g(cond),felony:isFelony(code,band),addon:/add[ -]?on/i.test(band+" "+sub)});   // heading is the title when there is one, so the top "Felony Charges" band is not stuck onto every title
  });
  list.forEach(c=>{c.pleaO=optOf(c.plea);c.maxO=optOf(c.max);c.circ=circs(c.agg)});
  return{list,rule:ruleOf(rows)}}
 const show=o=>o.k==="j"?o.n+(o.n===1?" year":" years"):o.n+" Penalty Units"+(o.t?" (tier "+o.t+")":"");
-// A line's sentence: the plea deal (or full sentence if none), raised to the full sentence if asked, then +1 increase for EVERY aggravating circumstance ticked (they stack).
+// A line's sentence starts at the plea deal (or the full sentence if none). The slider moves it anywhere from the plea up to the maximum in steps of 1;
+// then +1 increase for EVERY aggravating circumstance ticked (they stack).
 const stepOf=(b,c)=>b.a!=null?b.a-b.n:(b.k==="j"?c.rule.min:(b.t==="2"?c.rule.t2:c.rule.t1));   // the sheet's own aggravated figure sets the step, else the general rule
-function calc(l){const c=l.c;if(!c)return l.term;const b=l.raised?c.maxO:(c.pleaO||c.maxO);if(!b)return l.term;return show({...b,n:b.n+stepOf(b,c)*l.aggs.size})}
+function baseOf(l){const c=l.c;let b=c.pleaO||c.maxO;if(!b)return null;if(l.slide!=null)b=(l.slide===0&&c.pleaO&&c.pleaO.k==="f")?c.pleaO:{k:"j",n:l.slide,a:null};return b}
+function range(c){const p=c.pleaO,m=c.maxO;if(!p||!m||m.k!=="j")return null;const lo=p.k==="j"?p.n:0,hi=m.n;return hi>lo?{lo,hi}:null}   // a fine plea counts as 0 on the slider
+function calc(l){const c=l.c;if(!c)return l.term;const b=baseOf(l);if(!b)return l.term;return show({...b,n:b.n+stepOf(b,c)*l.aggs.size})}
 function apply(l){l.term=calc(l);const on=l.aggs.size>0,has=/^agg\.?\s/i.test(l.name);
  if(on&&!has){l.name="Agg. "+l.name;l.added=true}else if(!on&&has&&l.added){l.name=l.name.replace(/^agg\.?\s*/i,"");l.added=false}}
-function addCharge(c){const l={code:c.code,name:c.name,term:"",def:c.def,c,raised:false,aggs:new Set(),added:false};l.term=calc(l);lines.push(l);renderLines()}
+function addCharge(c){const nm=c.name+(c.felony&&!/felony/i.test(c.name)?" (Felony)":"");const l={code:c.code,name:nm,term:"",def:c.def,variant:c.variant,c,slide:null,aggs:new Set(),added:false};l.term=calc(l);lines.push(l);renderLines()}
 const clean=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null));
 async function load(){$("#st").textContent="Loading the penal code…";$("#err").textContent="";
  const res=await Promise.allSettled(TABS.map(async t=>({t,...parse(await gv("sheet="+encodeURIComponent(t)))})));
@@ -149,45 +156,40 @@ function renderList(){const q=$("#q").value.trim().toLowerCase(),box=$("#list");
  if(!hit.length)box.append(el("p",ALL.length?"No charges match.":"","note"));
  hit.forEach(c=>{const hd=(tab==="All"?c.tab+" · ":"")+c.sec;if(hd!==last){box.append(el("h3",hd));last=hd;lastKind=""}const kind=c.addon?"addon":"main";if(c.drug&&kind!==lastKind){box.append(el("div",c.addon?"ADD-ON CHARGES":"MAIN DRUG OFFENSES","subhead"));lastKind=kind}
   const r=el("div",null,"row"),b=el("button","Add","b");b.setAttribute("aria-label","Add "+c.code+" "+c.name);b.onclick=()=>addCharge(c);
-  const t=el("div");t.append(el("span",c.code,"code")," ",el("strong",c.name));if(c.drug)t.append(el("span","DRUG","drug-tag"));if(c.addon)t.append(el("span","ADD-ON","drug-tag"));r.append(b,t);
+  const t=el("div");t.append(el("span",c.code,"code")," ",el("strong",c.name));if(c.variant)t.append(" — "+c.variant);if(c.drug)t.append(el("span","DRUG","drug-tag"));if(c.addon)t.append(el("span","ADD-ON","drug-tag"));r.append(b,t);
   const mt=el("div","Max: "+(c.max||"—")+" · Plea deal: "+(!c.plea||/n\/a/i.test(c.plea)?"none listed":c.plea),"m");if(DA_TABS.includes(c.tab))mt.append(" · ",el("strong","District Attorney's Office only","warn"));r.append(mt);
   if(c.def||c.circ.length){const d=el("details");d.append(el("summary","Wording"));if(c.def)d.append(el("p",c.def));if(c.circ.length)d.append(el("p","Aggravating: "+c.circ.join(" ")));r.append(d)}
   box.append(r)})}
 function renderLines(){const box=$("#lines");box.replaceChildren();
  lines.forEach((l,i)=>{const w=el("div",null,"lw"),d=el("div",null,"line"),mk=(k,size,lb)=>{const x=el("input");x.value=l[k];x.size=size;x.setAttribute("aria-label",lb);x.oninput=()=>{l[k]=x.value;updateOut()};return x};
-  const rm=el("button","✕","l");rm.setAttribute("aria-label","Remove line");rm.onclick=()=>{lines.splice(i,1);renderLines()};d.append(mk("code",7,"Code"),mk("name",24,"Charge"),mk("term",12,"Sentence"),rm);w.append(d);
+  const TI=mk("term",12,"Sentence"),rm=el("button","✕","l");rm.setAttribute("aria-label","Remove line");rm.onclick=()=>{lines.splice(i,1);renderLines()};d.append(mk("code",7,"Code"),mk("name",24,"Charge"),TI,rm);w.append(d);
   const c=l.c;if(c){const bar=el("div",null,"line"),po=c.pleaO,mo=c.maxO;
-   if(po&&mo&&(po.k!==mo.k||po.n!==mo.n)){const b=el("button",l.raised?"Back to plea deal ("+show(po)+")":"Raise to "+(po.k==="f"&&mo.k==="j"?"jail":"full sentence")+" ("+show(mo)+")","l");b.onclick=()=>{l.raised=!l.raised;apply(l);renderLines()};bar.append(b)}
-   if(c.circ.length){const b0=l.raised?mo:(po||mo),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating (each one ticked adds "+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+"):","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
+   if(c.variant)bar.append(el("span",c.variant,"note"));
+   const rg=range(c);if(rg){const sl=el("input");sl.type="range";sl.min=rg.lo;sl.max=rg.hi;sl.step=1;sl.value=l.slide!=null?l.slide:rg.lo;sl.setAttribute("aria-label","Sentence, from the plea deal up to the maximum");
+    sl.oninput=()=>{l.slide=+sl.value;apply(l);TI.value=l.term;updateOut()};
+    bar.append(el("span","Plea "+(rg.lo?rg.lo+" yrs":"fine"),"note"),sl,el("span","Max "+rg.hi+" yrs","note"))}
+   if(c.circ.length){const b0=baseOf(l),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating (each one ticked adds "+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+"):","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
     b.onclick=()=>{l.aggs.has(k)?l.aggs.delete(k):l.aggs.add(k);apply(l);renderLines()};bar.append(b)})}
    if(bar.children.length)w.append(bar)}
   box.append(w)});
  updateOut()}
 const yrs=s=>{const m=/(\d+(?:\.\d+)?)\s*years?/i.exec(s||"");return m?+m[1]:0};
 function termValue(s){const m=/(\d+(?:\.\d+)?)\s*(years?|minutes?|penalty units?)/i.exec(s||"");return m?{n:+m[1],unit:/minute/i.test(m[2])?"years":/penalty/i.test(m[2])?"units":"years"}:null}
-function updateOut(){const total=+lines.reduce((a,l)=>a+(termValue(l.term)?.n||0),0).toFixed(2),W=[];
- // Collapse only exact code + charge-name matches. Distinct codes remain distinct
- // even where the offense names happen to be similar.
- const grouped=[];lines.forEach(l=>{const key=(l.code.trim().toLowerCase()+"\u0000"+l.name.trim().toLowerCase());let g=grouped.find(x=>x.key===key);if(!g){g={key,items:[],code:l.code,name:l.name};grouped.push(g)}g.items.push(l)});
+function updateOut(){const tv=lines.map(l=>termValue(l.term)),total=+tv.reduce((a,v)=>a+(v&&v.unit==="years"?v.n:0),0).toFixed(2),fines=+tv.reduce((a,v)=>a+(v&&v.unit==="units"?v.n:0),0).toFixed(2),W=[];   // penalty units are never added into the years total
+ // Combine only EXACT duplicates (same code, name and sentence), e.g. "Agg. Battery x2 30 years".
+ // Lines that differ in name or sentence stay separate.
+ const grouped=[];lines.forEach(l=>{const key=(l.code.trim().toLowerCase()+"\u0000"+l.name.trim().toLowerCase()+"\u0000"+l.term.trim().toLowerCase());let g=grouped.find(x=>x.key===key);if(!g){g={key,items:[],code:l.code,name:l.name};grouped.push(g)}g.items.push(l)});
  const body=grouped.map(g=>{if(g.items.length===1)return [g.code,g.name,g.items[0].term].map(x=>x.trim()).filter(Boolean).join(" ");const vals=g.items.map(x=>termValue(x.term));const same=vals.every(v=>v&&v.unit===vals[0].unit);const summed=same?vals.reduce((a,v)=>a+v.n,0):null;const term=summed==null?g.items.map(x=>x.term).join(" + "):summed+(vals[0].unit==="years"?" years":" Penalty Units");return [g.code,g.name+" x"+g.items.length,term].filter(Boolean).join(" ")}).join(" | ");
- const plea=lines.length?body+" | total "+total+(total===1?" year":" years"):"",who=$("#who").value.trim();
- // Read non-stacking restrictions from the selected charge's sheet wording.
- // Match the named counterpart as a phrase (and its code), not by loose generic words.
- const norm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
- const warned=new Set();
- lines.forEach(a=>{
-  const source=[a.def,a.agg,a.plea].filter(Boolean).join(" ");
-  const marker=/does\s+not\s+stack\s+with|cannot\s+be\s+stacked\s+with|may\s+not\s+be\s+stacked\s+with|must\s+not\s+be\s+stacked\s+with/i;
-  const m=marker.exec(source);if(!m)return;
-  const target=norm(source.slice(m.index+m[0].length));
-  lines.forEach(b=>{if(b===a)return;
-   const otherName=norm(b.name),otherCode=norm(b.code);
-   const nameMatch=otherName.length>0&&(target===otherName||target.includes(otherName));
-   const codeMatch=otherCode.length>0&&target.includes(otherCode);
-   if(nameMatch||codeMatch){const pair=[a,b].map(x=>norm(x.code)+" "+norm(x.name)).sort().join("|");if(!warned.has(pair)){warned.add(pair);W.push(a.code+" "+a.name+" cannot be stacked with "+b.code+" "+b.name+" (according to the penal code sheet).")}}
-  });
- });
- $("#tot").textContent=lines.length?"Total: "+total+(total===1?" year":" years"):"Add charges from the list.";$("#wn").textContent=[...new Set(W)].join(" ");
+ const plea=lines.length?body+" | total "+total+(total===1?" year":" years")+(fines?" + "+fines+" Penalty Units":""):"",who=$("#who").value.trim();
+ // Read non-stacking rules ("Does not stack with ...", "Cannot be stacked with ...") from each charge's sheet wording, one line at a time.
+ // The other charge is matched by its code or its full sheet name (not the "Agg." or "(Felony)" labels added here).
+ const norm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim(),base=l=>l.c?l.c.name:l.name,warned=new Set();
+ lines.forEach(a=>{const src=[a.def,a.agg,a.plea].filter(Boolean).join("\n"),re=/(?:does\s+not\s+stack|do\s+not\s+stack|cannot\s+be\s+stacked|can\s*not\s+be\s+stacked|may\s+not\s+be\s+stacked|must\s+not\s+be\s+stacked)(?:\s+with)?\s*([^\n]*)/gi;let m;
+  while((m=re.exec(src))){const target=norm(m[1]);
+   lines.forEach(b=>{if(b===a||(a.code===b.code&&base(a)===base(b)))return;const on=norm(base(b)),oc=norm(b.code);
+    if((on&&target.includes(on))||(oc&&target.includes(oc))){const pair=[a,b].map(x=>norm(x.code)+" "+norm(base(x))).sort().join("|");
+     if(!warned.has(pair)){warned.add(pair);W.push(a.code+" "+a.name+" cannot be stacked with "+b.code+" "+b.name+" (according to the penal code sheet).")}}})}});
+ $("#tot").textContent=lines.length?"Total: "+total+(total===1?" year":" years")+(fines?" + "+fines+" Penalty Units":""):"Add charges from the list.";$("#wn").replaceChildren(...[...new Set(W)].map(x=>el("div",x)));
  const da=lines.some(l=>l.c&&DA_TABS.includes(l.c.tab));$("#da").textContent=da?"WARNING: this plea includes a State Penal Code charge. Only the District Attorney's Office is supposed to use those. Officers should not offer a plea on them.":"";$("#da").classList.toggle("hide",!da);
  $("#druglink").style.display=lines.some(l=>l.c&&l.c.drug)?"block":"none";
  $("#pl").value=plea;$("#me").value=lines.length?"/me hands "+(who||"them")+" a plea deal for "+plea:"";counts()}
@@ -217,7 +219,7 @@ function renderBar(){const hit=barHits(),box=$("#blist"),f=$("#bfilt");f.replace
  hit.forEach(x=>{const tr=b.insertRow(),c=y=>{const d=tr.insertCell();d.append(y);return d};
   c(el("span",x.id,"code")).className="nw";c(el("strong",x.name));c(el("span",x.valid?"VALID":"NOT VALID",x.valid?"ok":"no")).className="nw";c(x.state);c(x.date).className="nw";c(x.ssn||"—").className="nw";
   const nt=c(el("span"));[x.status,x.note].filter(Boolean).forEach((y,i)=>{const sp=el("span",(i?" · ":"")+y,/disbarred|deceased|retired|stolen|do not accept/i.test(y)?"warn":"");nt.append(sp)});
-  if(x.dup)nt.append(el("span"," · Duplicate BAR ID on the sheet","warn"))});
+  if(x.dup)nt.append(el("span",([x.status,x.note].some(Boolean)?" · ":"")+"Duplicate BAR ID on the sheet","warn"))});
  if(!hit.length){const td=b.insertRow().insertCell();td.colSpan=7;td.textContent=BAR.length?"No licenses match.":"";td.className="note"}
  box.append(t)}
 async function loadBar(){$("#bst").textContent="Loading the registry…";$("#berr").textContent="";
