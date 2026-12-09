@@ -76,7 +76,7 @@ input[type=range]{accent-color:#000080;box-shadow:none;background:transparent;pa
 <script>
 const SHEET_ID="1422VD5qQu4PRSfoOnJmfItYBbWPryMiHUweFv6DAGKI";
 const TABS=["State Penal Code","City Penal Code","WEAPON RELATED OFFENSES","DRUG RELATED OFFENSES"];   // tabs to read; add or remove names here
-const DA_TABS=["State Penal Code"];   // charges only the District Attorney's Office should use
+const DA_TABS=["State Penal Code"];   // charges only the Attorney General's Office should use
 const $=s=>document.querySelector(s);let ALL=[],tab="All",lines=[];
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 // Accept real section identifiers (for example s11(1)(a) or 9-2I),
@@ -157,7 +157,7 @@ function renderList(){const q=$("#q").value.trim().toLowerCase(),box=$("#list");
  hit.forEach(c=>{const hd=(tab==="All"?c.tab+" · ":"")+c.sec;if(hd!==last){box.append(el("h3",hd));last=hd;lastKind=""}const kind=c.addon?"addon":"main";if(c.drug&&kind!==lastKind){box.append(el("div",c.addon?"ADD-ON CHARGES":"MAIN DRUG OFFENSES","subhead"));lastKind=kind}
   const r=el("div",null,"row"),b=el("button","Add","b");b.setAttribute("aria-label","Add "+c.code+" "+c.name);b.onclick=()=>addCharge(c);
   const t=el("div");t.append(el("span",c.code,"code")," ",el("strong",c.name));if(c.variant)t.append(" — "+c.variant);if(c.drug)t.append(el("span","DRUG","drug-tag"));if(c.addon)t.append(el("span","ADD-ON","drug-tag"));r.append(b,t);
-  const mt=el("div","Max: "+(c.max||"—")+" · Plea deal: "+(!c.plea||/n\/a/i.test(c.plea)?"none listed":c.plea),"m");if(DA_TABS.includes(c.tab))mt.append(" · ",el("strong","District Attorney's Office only","warn"));r.append(mt);
+  const mt=el("div","Max: "+(c.max||"—")+" · Plea deal: "+(!c.plea||/n\/a/i.test(c.plea)?"none listed":c.plea),"m");if(DA_TABS.includes(c.tab))mt.append(" · ",el("strong","Attorney General's Office only","warn"));r.append(mt);
   if(c.def||c.circ.length){const d=el("details");d.append(el("summary","Wording"));if(c.def)d.append(el("p",c.def));if(c.circ.length)d.append(el("p","Aggravating: "+c.circ.join(" ")));r.append(d)}
   box.append(r)})}
 function renderLines(){const box=$("#lines");box.replaceChildren();
@@ -190,7 +190,7 @@ function updateOut(){const tv=lines.map(l=>termValue(l.term)),total=+tv.reduce((
     if((on&&target.includes(on))||(oc&&target.includes(oc))){const pair=[a,b].map(x=>norm(x.code)+" "+norm(base(x))).sort().join("|");
      if(!warned.has(pair)){warned.add(pair);W.push(a.code+" "+a.name+" cannot be stacked with "+b.code+" "+b.name+" (according to the penal code sheet).")}}})}});
  $("#tot").textContent=lines.length?"Total: "+total+(total===1?" year":" years")+(fines?" + "+fines+" Penalty Units":""):"Add charges from the list.";$("#wn").replaceChildren(...[...new Set(W)].map(x=>el("div",x)));
- const da=lines.some(l=>l.c&&DA_TABS.includes(l.c.tab));$("#da").textContent=da?"WARNING: this plea includes a State Penal Code charge. Only the District Attorney's Office is supposed to use those. Officers should not offer a plea on them.":"";$("#da").classList.toggle("hide",!da);
+ const da=lines.some(l=>l.c&&DA_TABS.includes(l.c.tab));$("#da").textContent=da?"WARNING: this plea includes a State Penal Code charge. Only the Attorney General's Office is supposed to use those. Officers should not offer a plea on them.":"";$("#da").classList.toggle("hide",!da);
  $("#druglink").style.display=lines.some(l=>l.c&&l.c.drug)?"block":"none";
  $("#pl").value=plea;$("#me").value=lines.length?"/me hands "+(who||"them")+" a plea deal for "+plea:"";counts()}
 function counts(){const a=$("#pl").value.length,b=$("#me").value.length;$("#n1").textContent=a?a+" characters":"";$("#n2").textContent=b?b+" characters":""}
