@@ -135,7 +135,11 @@ function parse(rows){let h=-1,C={};
   list.push({code,name:name||last.name||code,max:max||(name?"":last.max),def:def||last.def,agg:name?g(C.agg):g(C.agg)||last.agg,plea:name?g(C.plea):g(C.plea)||last.plea,
    sec:sub||band,band,variant:g(cond),felony:isFelony(code,band),addon:/add[ -]?on/i.test(band+" "+sub)});   // heading is the title when there is one, so the top "Felony Charges" band is not stuck onto every title
  });
- list.forEach(c=>{c.pleaO=optOf(c.plea);c.maxO=optOf(c.max);c.circ=circs(c.agg)});
+ // Some wording says aggravating circumstances make the charge a felony ("becomes a felony if both are met", "Upgrade to FELONY if any apply").
+ // upNeed returns how many circumstances must be ticked for that, or null if the wording has no such rule.
+ const upNeed=(def,n)=>{const t=String(def||"").split(/[.!?]\s+|\n/).find(x=>/\b(becomes?|upgrade[sd]?|elevat\w*|rais\w*|escalat\w*)\b[^.]*\bfelony\b/i.test(x)&&/aggravat/i.test(x));if(!t)return null;
+  if(/\bboth\b/i.test(t))return 2;if(/\b(all|every)\b/i.test(t))return Math.max(n,1);return /\b(three|3)\b/i.test(t)?3:/\b(two|2)\b/i.test(t)?2:1};
+ list.forEach(c=>{c.pleaO=optOf(c.plea);c.maxO=optOf(c.max);c.circ=circs(c.agg);c.upgrade=c.felony?null:upNeed(c.def,c.circ.length)});
  return{list,rule:ruleOf(rows)}}
 const show=o=>o.k==="j"?o.n+(o.n===1?" year":" years"):o.n+" Penalty Units"+(o.t?" (tier "+o.t+")":"");
 // A line's sentence starts at the plea deal (or the full sentence if none). The slider moves it anywhere from the plea up to the maximum in steps of 1;
@@ -145,8 +149,10 @@ function baseOf(l){const c=l.c;let b=c.pleaO||c.maxO;if(!b)return null;if(l.slid
 function range(c){const p=c.pleaO,m=c.maxO;if(!p||!m||m.k!=="j")return null;const lo=p.k==="j"?p.n:0,hi=m.n;return hi>lo?{lo,hi}:null}   // a fine plea counts as 0 on the slider
 function calc(l){const c=l.c;if(!c)return l.term;const b=baseOf(l);if(!b)return l.term;return show({...b,n:b.n+stepOf(b,c)*l.aggs.size})}
 function apply(l){l.term=calc(l);const on=l.aggs.size>0,has=/^agg\.?\s/i.test(l.name);
- if(on&&!has){l.name="Agg. "+l.name;l.added=true}else if(!on&&has&&l.added){l.name=l.name.replace(/^agg\.?\s*/i,"");l.added=false}}
-function addCharge(c){const nm=c.name+(c.felony&&!/felony/i.test(c.name)?" (Felony)":"");const l={code:c.code,name:nm,term:"",def:c.def,variant:c.variant,c,slide:null,aggs:new Set(),added:false};l.term=calc(l);lines.push(l);renderLines()}
+ if(on&&!has){l.name="Agg. "+l.name;l.added=true}else if(!on&&has&&l.added){l.name=l.name.replace(/^agg\.?\s*/i,"");l.added=false}
+ const up=!!(l.c&&l.c.upgrade&&l.aggs.size>=l.c.upgrade);   // enough circumstances ticked to make it a felony
+ if(up&&!/felony/i.test(l.name)){l.name+=" (Felony)";l.addedF=true}else if(!up&&l.addedF){l.name=l.name.replace(/\s*\(Felony\)\s*$/i,"");l.addedF=false}}
+function addCharge(c){const nm=c.name+(c.felony&&!/felony/i.test(c.name)?" (Felony)":"");const l={code:c.code,name:nm,term:"",def:c.def,variant:c.variant,c,slide:null,aggs:new Set(),added:false,addedF:false};l.term=calc(l);lines.push(l);renderLines()}
 const clean=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null));
 async function load(){$("#st").textContent="Loading the penal code…";$("#err").textContent="";
  const res=await Promise.allSettled(TABS.map(async t=>({t,...parse(await gv("sheet="+encodeURIComponent(t)))})));
@@ -174,7 +180,7 @@ function renderLines(){const box=$("#lines");box.replaceChildren();
    const rg=range(c);if(rg){const sl=el("input");sl.type="range";sl.min=rg.lo;sl.max=rg.hi;sl.step=1;sl.value=l.slide!=null?l.slide:rg.lo;sl.setAttribute("aria-label","Sentence, from the plea deal up to the maximum");
     sl.oninput=()=>{l.slide=+sl.value;apply(l);TI.value=l.term;updateOut()};
     bar.append(el("span","Plea "+(rg.lo?rg.lo+" yrs":"fine"),"note"),sl,el("span","Max "+rg.hi+" yrs","note"))}
-   if(c.circ.length){const b0=baseOf(l),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating (each one ticked adds "+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+"):","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
+   if(c.circ.length){const b0=baseOf(l),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating (each one ticked adds "+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+")"+(c.upgrade?". Felony once "+(c.upgrade===1?"any one is":c.upgrade+" are")+" ticked":"")+":","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
     b.onclick=()=>{l.aggs.has(k)?l.aggs.delete(k):l.aggs.add(k);apply(l);renderLines()};bar.append(b)})}
    if(bar.children.length)w.append(bar)}
   box.append(w)});
