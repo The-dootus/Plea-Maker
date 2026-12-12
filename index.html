@@ -30,7 +30,7 @@ label{display:block;margin-bottom:8px}label input{display:block;width:100%}
 .code{font:700 13px "Courier New",Courier,monospace;color:var(--navy)}
 details{grid-column:2;font-size:13px;color:#404040}details p{margin:4px 0}summary{cursor:pointer;color:var(--navy);text-decoration:underline}
 .lw{border-bottom:1px dotted #808080;margin-bottom:8px;padding-bottom:6px}.line{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
-.note{color:#404040;font-size:13px}.err,.warn{color:var(--bad);font-weight:700}
+.p.note{color:#404040;font-size:13px;margin-bottom:12px}
 .drug-link{display:none;margin:8px 0;padding:8px;background:#ffffe1;box-shadow:var(--raised);border-left:5px solid var(--navy)}.drug-link a{font-weight:700;color:var(--navy)}.drug-tag{display:inline-block;margin-left:6px;padding:1px 5px;background:#fff2c6;border:1px solid #9a7b25;font-size:11px;font-weight:700}.subhead{background:#808080;color:#fff;text-align:center;font-weight:700;padding:3px;margin:8px 0 4px}.alert{background:#ffffe1;box-shadow:var(--raised);border-left:6px solid var(--bad);padding:8px 10px;margin-bottom:10px;font-weight:700}
 .status{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:2px 6px;box-shadow:var(--sunk)}
 table{border-collapse:separate;border-spacing:0;width:100%}
@@ -63,7 +63,8 @@ input[type=range]:focus-visible{outline:1px dotted #000;outline-offset:2px}
 <p><strong id="tot"></strong></p><div class="warn" id="wn" role="alert"></div>
 <label>Plea text<textarea id="pl" rows="4" readonly></textarea></label><button class="b" id="c1">Copy plea</button> <span class="note" id="n1"></span>
 <label style="margin-top:12px">Chat line (editable)<textarea id="me" rows="4"></textarea></label><button class="b" id="c2">Copy chat line</button> <span class="note" id="n2"></span>
-<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Drag a line’s slider to set the sentence anywhere from the plea deal up to the maximum, and use the aggravating buttons (each one ticked adds another increase). Sheet minutes show as years. Edit any line before you copy.</p>
+<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Drag a line's slider to set the sentence anywhere from the plea deal up to the maximum, and use the aggravating buttons (the sheet's wording decides whether each one adds or the increase applies once, and the slider range moves up with it). Sheet minutes show as years. Edit any line before you copy.</p>
+<br></div>
 </div></section></div>
 <div class="status"><span id="st" role="status">Loading the penal code…</span><button class="l" id="rl">Reload</button></div>
 </div>
@@ -102,8 +103,8 @@ function gv(q,id){id=id||SHEET_ID;return new Promise((ok,no)=>{const cb="__gv"+(
  s.src="https://docs.google.com/spreadsheets/d/"+id+"/gviz/tq?headers=0&tqx=responseHandler:"+cb+"&"+q;document.head.append(s)})}
 const MIN=/(\d+(?:\.\d+)?)\s*\+?\s*minutes?/i,PU=/(\d+(?:\.\d+)?)\s*penalty units?(?:\s*\(tier (\d)\))?/i,AGGM=/\(\s*(\d+(?:\.\d+)?)\s*minutes?,?\s*aggravated\s*\)/i;
 function optOf(s){s=String(s||"").trim();if(!s||/^n\/a$/i.test(s))return null;const m=MIN.exec(s);
- if(m){const a=AGGM.exec(s);return{k:"j",n:+m[1],a:a?+a[1]:null}}const p=PU.exec(s);return p?{k:"f",n:+p[1],t:p[2]||"",a:null}:null}
-const circs=s=>/^\s*(n\/a)?\s*$/i.test(s||"")?[]:s.split(/\n|(?=\((?:[ivx]+)\)\s)/).map(x=>x.trim()).filter(Boolean);
+ if(m){const a=AGGM.exec(s),ic=/\(\s*\+\s*(\d+(?:\.\d+)?)\s*(?:minutes?)?([^)]*aggravat[^)]*)\)/i.exec(s);return{k:"j",n:+m[1],a:a?+a[1]:null,inc:ic?+ic[1]:null,stack:!!(ic&&/\b(per|each|every)\b/i.test(ic[2]))}}const p=PU.exec(s);return p?{k:"f",n:+p[1],t:p[2]||"",a:null}:null}
+const circs=s=>{if(/^\s*(n\/a)?\s*$/i.test(s||""))return[];const p=s.split(/\n|(?=\((?:[ivx]+)\)\s)/).map(x=>x.trim()).filter(Boolean),m=p.filter(x=>/^\([ivx]+\)/i.test(x));return m.length?m:p};   // drops a leading label like "Aggravated circumstances:"
 function ruleOf(rows){const t=rows.map(r=>r.join(" ")).join("\n"),g=re=>{const m=re.exec(t);return m?+m[1]:null};   // the sheet's own aggravation rule
  return{min:g(/increased by (\d+)\s*minutes?/i),t1:g(/tier 1[^\n]*?increased by (\d+)/i),t2:g(/tier 2[^\n]*?increased by (\d+)/i)}}
 // Finds the header row by its labels, so each tab's layout can differ a little.
@@ -144,10 +145,18 @@ function parse(rows){let h=-1,C={};
 const show=o=>o.k==="j"?o.n+(o.n===1?" year":" years"):o.n+" Penalty Units"+(o.t?" (tier "+o.t+")":"");
 // A line's sentence starts at the plea deal (or the full sentence if none). The slider moves it anywhere from the plea up to the maximum in steps of 1;
 // then +1 increase for EVERY aggravating circumstance ticked (they stack).
-const stepOf=(b,c)=>b.a!=null?b.a-b.n:(b.k==="j"?c.rule.min:(b.t==="2"?c.rule.t2:c.rule.t1));   // the sheet's own aggravated figure sets the step, else the general rule
+// The increase for aggravation comes from the charge's own wording:
+//   "(+5 per aggravated circumstances)"            -> +5 for EACH circumstance ticked (they stack)
+//   "(+5 minutes for aggravated circumstances)"    -> +5 once, however many are ticked
+//   "(15 Minutes, aggravated)"                     -> one aggravated figure
+// With no wording at all it uses the sheet's general rule, applied once unless STACK_AGGRAVATION is true.
+const STACK_AGGRAVATION=false;
+function aggInfo(c){const o=[c.pleaO,c.maxO].find(x=>x&&x.k==="j"&&(x.inc!=null||x.a!=null));return o?{step:o.inc!=null?o.inc:o.a-o.n,stack:!!o.stack}:{step:c.rule.min,stack:STACK_AGGRAVATION}}
+function stepOf(b,c){return b.k==="j"?aggInfo(c).step:(b.t==="2"?c.rule.t2:c.rule.t1)}
+const times=l=>l.c&&aggInfo(l.c).stack?l.aggs.size:(l.aggs.size?1:0);
 function baseOf(l){const c=l.c;let b=c.pleaO||c.maxO;if(!b)return null;if(l.slide!=null)b=(l.slide===0&&c.pleaO&&c.pleaO.k==="f")?c.pleaO:{k:"j",n:l.slide,a:null};return b}
 function range(c){const p=c.pleaO,m=c.maxO;if(!p||!m||m.k!=="j")return null;const lo=p.k==="j"?p.n:0,hi=m.n;return hi>lo?{lo,hi}:null}   // a fine plea counts as 0 on the slider
-function calc(l){const c=l.c;if(!c)return l.term;const b=baseOf(l);if(!b)return l.term;return show({...b,n:b.n+stepOf(b,c)*l.aggs.size})}
+function calc(l){const c=l.c;if(!c)return l.term;const b=baseOf(l);if(!b)return l.term;return show({...b,n:b.n+stepOf(b,c)*times(l)})}
 function apply(l){l.term=calc(l);const on=l.aggs.size>0,has=/^agg\.?\s/i.test(l.name);
  if(on&&!has){l.name="Agg. "+l.name;l.added=true}else if(!on&&has&&l.added){l.name=l.name.replace(/^agg\.?\s*/i,"");l.added=false}
  const up=!!(l.c&&l.c.upgrade&&l.aggs.size>=l.c.upgrade);   // enough circumstances ticked to make it a felony
@@ -177,10 +186,10 @@ function renderLines(){const box=$("#lines");box.replaceChildren();
   const TI=mk("term",12,"Sentence"),rm=el("button","✕","l");rm.setAttribute("aria-label","Remove line");rm.onclick=()=>{lines.splice(i,1);renderLines()};d.append(mk("code",7,"Code"),mk("name",24,"Charge"),TI,rm);w.append(d);
   const c=l.c;if(c){const bar=el("div",null,"line"),po=c.pleaO,mo=c.maxO;
    if(c.variant)bar.append(el("span",c.variant,"note"));
-   const rg=range(c);if(rg){const sl=el("input");sl.type="range";sl.min=rg.lo;sl.max=rg.hi;sl.step=1;sl.value=l.slide!=null?l.slide:rg.lo;sl.setAttribute("aria-label","Sentence, from the plea deal up to the maximum");
-    sl.oninput=()=>{l.slide=+sl.value;apply(l);TI.value=l.term;updateOut()};
-    bar.append(el("span","Plea "+(rg.lo?rg.lo+" yrs":"fine"),"note"),sl,el("span","Max "+rg.hi+" yrs","note"))}
-   if(c.circ.length){const b0=baseOf(l),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating (each one ticked adds "+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+")"+(c.upgrade?". Felony once "+(c.upgrade===1?"any one is":c.upgrade+" are")+" ticked":"")+":","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
+   const rg=range(c);if(rg){const st=stepOf({k:"j"},c)*times(l),sh=rg.lo>0?st:0,sl=el("input");sl.type="range";sl.min=rg.lo+sh;sl.max=rg.hi+sh;sl.step=1;sl.value=(l.slide!=null?l.slide:rg.lo)+sh;sl.setAttribute("aria-label","Sentence, from the plea deal up to the maximum");
+    sl.oninput=()=>{l.slide=+sl.value-sh;apply(l);TI.value=l.term;updateOut()};
+    bar.append(el("span","Plea "+(rg.lo?(rg.lo+sh)+" yrs":"fine"),"note"),sl,el("span","Max "+(rg.hi+sh)+" yrs"+(!rg.lo&&st?" (+"+st+" aggravated)":""),"note"))}
+   if(c.circ.length){const b0=baseOf(l),st=b0?stepOf(b0,c):0;bar.append(el("span","Aggravating ("+(aggInfo(c).stack?"each one ticked adds ":"adds ")+(b0?(b0.k==="j"?st+(st===1?" year":" years"):st+" units"):"")+(aggInfo(c).stack?"":" once any is ticked")+")"+(c.upgrade?". Felony once "+(c.upgrade===1?"any one is":c.upgrade+" are")+" ticked":"")+":","note"));c.circ.forEach((t,k)=>{const b=el("button",(l.aggs.has(k)?"✓ ":"+ ")+t.slice(0,44)+(t.length>44?"…":""),"l");b.title=t;b.setAttribute("aria-pressed",String(l.aggs.has(k)));
     b.onclick=()=>{l.aggs.has(k)?l.aggs.delete(k):l.aggs.add(k);apply(l);renderLines()};bar.append(b)})}
    if(bar.children.length)w.append(bar)}
   box.append(w)});
