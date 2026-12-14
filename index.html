@@ -30,7 +30,7 @@ label{display:block;margin-bottom:8px}label input{display:block;width:100%}
 .code{font:700 13px "Courier New",Courier,monospace;color:var(--navy)}
 details{grid-column:2;font-size:13px;color:#404040}details p{margin:4px 0}summary{cursor:pointer;color:var(--navy);text-decoration:underline}
 .lw{border-bottom:1px dotted #808080;margin-bottom:8px;padding-bottom:6px}.line{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
-.p.note{color:#404040;font-size:13px;margin-bottom:12px}
+.note{color:#404040;font-size:13px}.err,.warn{color:var(--bad);font-weight:700}
 .drug-link{display:none;margin:8px 0;padding:8px;background:#ffffe1;box-shadow:var(--raised);border-left:5px solid var(--navy)}.drug-link a{font-weight:700;color:var(--navy)}.drug-tag{display:inline-block;margin-left:6px;padding:1px 5px;background:#fff2c6;border:1px solid #9a7b25;font-size:11px;font-weight:700}.subhead{background:#808080;color:#fff;text-align:center;font-weight:700;padding:3px;margin:8px 0 4px}.alert{background:#ffffe1;box-shadow:var(--raised);border-left:6px solid var(--bad);padding:8px 10px;margin-bottom:10px;font-weight:700}
 .status{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:2px 6px;box-shadow:var(--sunk)}
 table{border-collapse:separate;border-spacing:0;width:100%}
@@ -44,10 +44,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 input[type=range]::-moz-range-track{height:4px;background:var(--face);box-shadow:var(--sunk);border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:11px;height:21px;background:var(--face);box-shadow:var(--raised);border:0;border-radius:0;cursor:pointer}
 input[type=range]:focus-visible{outline:1px dotted #000;outline-offset:2px}
+.pre{white-space:pre-line}.grp{font-weight:700;color:#fff;padding:3px 8px;letter-spacing:.03em}.grp.major{background:#a00000}.grp.moderate{background:#9a4a00}.grp.other{background:var(--navy)}
 :focus-visible{outline:2px dotted #000;outline-offset:1px}.hide{display:none!important}
 </style></head><body><main>
 <div class="win"><div class="tb"><span>PD Central</span><span>Plea Desk &amp; Bar Registry</span></div><div class="bd">
-<div class="tabs" id="nav" role="tablist"><button id="n-plea" class="on" role="tab" aria-selected="true">Plea Desk</button><button id="n-bar" role="tab" aria-selected="false">Bar Licenses</button></div>
+<div class="tabs" id="nav" role="tablist"><button id="n-plea" class="on" role="tab" aria-selected="true">Plea Desk</button><button id="n-bar" role="tab" aria-selected="false">Bar Licenses</button><button id="n-inf" role="tab" aria-selected="false">Infractions</button></div>
 <div class="pane">
 
 <div id="v-plea" role="tabpanel" aria-labelledby="n-plea">
@@ -63,8 +64,7 @@ input[type=range]:focus-visible{outline:1px dotted #000;outline-offset:2px}
 <p><strong id="tot"></strong></p><div class="warn" id="wn" role="alert"></div>
 <label>Plea text<textarea id="pl" rows="4" readonly></textarea></label><button class="b" id="c1">Copy plea</button> <span class="note" id="n1"></span>
 <label style="margin-top:12px">Chat line (editable)<textarea id="me" rows="4"></textarea></label><button class="b" id="c2">Copy chat line</button> <span class="note" id="n2"></span>
-<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Drag a line's slider to set the sentence anywhere from the plea deal up to the maximum, and use the aggravating buttons (the sheet's wording decides whether each one adds or the increase applies once, and the slider range moves up with it). Sheet minutes show as years. Edit any line before you copy.</p>
-<br></div>
+<p class="note">Each charge starts at its authorized plea deal from the sheet, or the full sentence if none is listed. Drag a line’s slider to set the sentence anywhere from the plea deal up to the maximum, and use the aggravating buttons (the sheet’s wording decides whether each one adds or the increase applies once, and the slider range moves up with it). Sheet minutes show as years. Edit any line before you copy.</p>
 </div></section></div>
 <div class="status"><span id="st" role="status">Loading the penal code…</span><button class="l" id="rl">Reload</button></div>
 </div>
@@ -77,6 +77,16 @@ input[type=range]:focus-visible{outline:1px dotted #000;outline-offset:2px}
 <p class="note">Read live from the BAR registry sheet, including retired and invalid licenses. A license counts as valid only when the sheet says Yes. Always read the notes column.</p>
 </div></section>
 <div class="status"><span id="bst" role="status">Loading the registry…</span><button class="l" id="brl">Reload</button></div>
+</div>
+
+<div id="v-inf" class="hide" role="tabpanel" aria-labelledby="n-inf">
+<div class="err" id="ierr" role="alert"></div>
+<section class="win"><div class="tb">Infractions Rulebook</div><div class="bd">
+<label>Search by code, name or wording<input id="iq" type="search" autocomplete="off"></label>
+<div class="chips" id="ifilt"></div><p class="note" id="icount"></p><div class="tw" id="ilist"></div>
+<p class="note">A reference so every officer knows the rules and what each infraction can lead to. It lists rules only, never names or records. Read live from the NYPD Infractions sheet, which is always the final word on the wording.</p>
+</div></section>
+<div class="status"><span id="ist" role="status">Loading the rulebook…</span><button class="l" id="irl">Reload</button></div>
 </div>
 
 </div></div></div></main>
@@ -247,8 +257,38 @@ async function loadBar(){$("#bst").textContent="Loading the registry…";$("#ber
  try{BAR=parseBar(await gv("gid=0",BAR_ID));$("#bst").textContent=BAR.length+" licenses loaded"}
  catch(e){BAR=[];$("#bst").textContent="";$("#berr").textContent="Could not read the bar license sheet ("+e.message+"). Try Reload, and make sure you are signed in to a Google account that can open it."}
  renderBar()}
-function view(v){["plea","bar"].forEach(k=>{$("#v-"+k).classList.toggle("hide",k!==v);$("#n-"+k).className=k===v?"on":"";$("#n-"+k).setAttribute("aria-selected",String(k===v))})}
+function view(v){["plea","bar","inf"].forEach(k=>{$("#v-"+k).classList.toggle("hide",k!==v);$("#n-"+k).className=k===v?"on":"";$("#n-"+k).setAttribute("aria-selected",String(k===v))})}
 $("#n-plea").onclick=()=>view("plea");$("#n-bar").onclick=()=>{view("bar");$("#bq").focus()};
 $("#bq").oninput=renderBar;$("#brl").onclick=loadBar;
 loadBar();
+// ---- Infractions rulebook (a third tab): rules only, never names or records ----
+const INF_ID="1FFnVkTjx8-2go0M8DF_kH_v02tW41d8hULuzM1VYoVg";
+let INF=[],ifg="all";
+function parseInf(rows){let h=-1,C={};
+ rows.some((r,i)=>{const m={};r.forEach((x,j)=>{const k=x.trim().toLowerCase().replace(/\s+/g," ");if(/^infraction ?(#|number|no\.?)$/.test(k))m.code=j;else if(k==="infraction")m.name=j;else if(k.startsWith("recommended punishment"))m.pun=j;else if(k==="definition")m.def=j});
+  if(m.code!=null&&m.name!=null&&m.def!=null){h=i;C=m;return true}return false});
+ if(h<0)throw Error("no header row found");
+ const out=[];let group=(()=>{for(let i=h-1;i>=0;i--){const t=rows[i].map(x=>String(x||"").trim()).find(x=>x&&x.length<=60&&/\b(major|moderate|minor)\b.*\binfractions\b/i.test(x));if(t)return t}return""})();   // a band sitting above the header row
+ rows.slice(h+1).forEach(r=>{const g=j=>j==null?"":String(r[j]||"").replace(/\r/g,"").trim(),code=g(C.code).replace(/\s*-\s*/,"-");   // "A - 1" and "A -12" both become A-1 and A-12
+  if(/^[A-Za-z]-\d+$/.test(code)){out.push({code:code.toUpperCase(),name:g(C.name),pun:g(C.pun),def:g(C.def),group});return}
+  const t=r.map(x=>String(x||"").trim()).find(x=>x&&x.length<=60&&/\binfractions\b/i.test(x));if(t)group=t});   // a band row such as "Major Infractions", even if hidden text sits in its margin cells
+ return out}
+const sev=g=>/major/i.test(g)?"major":/moderate/i.test(g)?"moderate":"other";
+function renderInf(){const q=bnorm($("#iq").value),box=$("#ilist"),f=$("#ifilt"),gs=[...new Set(INF.map(x=>x.group))].filter(Boolean);f.replaceChildren();
+ if(gs.length)["all",...gs].forEach(g=>{const b=el("button",g==="all"?"All":(g.replace(/\s*infractions?\s*$/i,"")||g));b.className=g===ifg?"on":"";b.onclick=()=>{ifg=g;renderInf()};f.append(b)});
+ const hit=INF.filter(x=>(ifg==="all"||x.group===ifg)&&(!q||bnorm(x.code+x.name+x.pun+x.def).includes(q)));
+ $("#icount").textContent=INF.length?hit.length+" of "+INF.length+" infractions":"";box.replaceChildren();
+ const t=el("table"),hd=t.createTHead().insertRow();["#","Infraction","Recommended punishment","Definition"].forEach(x=>hd.append(el("th",x)));const b=t.createTBody();let last=null;
+ hit.forEach(x=>{if(x.group!==last){last=x.group;const td=b.insertRow().insertCell();td.colSpan=4;td.textContent=x.group||"Infractions";td.className="grp "+sev(x.group)}
+  const tr=b.insertRow(),c=(v,cls)=>{const d=tr.insertCell();d.append(v);if(cls)d.className=cls;return d};
+  c(el("span",x.code,"code"),"nw");c(el("strong",x.name));c(x.pun,"pre");c(x.def,"pre")});
+ if(!hit.length){const td=b.insertRow().insertCell();td.colSpan=4;td.textContent=INF.length?"No infractions match.":"";td.className="note"}
+ box.append(t)}
+async function loadInf(){$("#ist").textContent="Loading the rulebook…";$("#ierr").textContent="";
+ try{let rows;try{rows=await gv("sheet="+encodeURIComponent("Infractions list"),INF_ID)}catch(e){rows=await gv("gid=0",INF_ID)}   // the tab is named "Infractions list"; fall back to the first tab
+  INF=parseInf(rows);if(!INF.length)throw Error("no infractions found");$("#ist").textContent=INF.length+" infractions loaded"}
+ catch(e){INF=[];$("#ist").textContent="";$("#ierr").textContent="Could not read the infractions sheet ("+e.message+"). Try Reload, and make sure you are signed in to a Google account that can open it."}
+ renderInf()}
+$("#n-inf").onclick=()=>{view("inf");$("#iq").focus()};$("#iq").oninput=renderInf;$("#irl").onclick=loadInf;
+loadInf();
 </script></body></html>
